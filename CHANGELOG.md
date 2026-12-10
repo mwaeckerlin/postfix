@@ -1,3 +1,6 @@
+- 2026-12-10 **3.5.6**
+    - `PROXY_PROTOCOL=yes` (default `no`) opens 10025, 10587 and 10465 beside 25, 587 and 465 for a TCP load balancer such as HAProxy: they accept only connections with a PROXY header of version 1 or 2, and postfix checks and logs the client address from the header instead of the address of the swarm ingress. The PROXY ports must stay unpublished, because postfix believes the header of every connection on them.
+
 - 2026-12-10 **3.5.5**
     - The guide separates submission and mailbox delivery from administration and development, with links to the complete MailService stack.
     - Default SMTP rejections describe an uppercase-only or empty subject and the optional empty-envelope-sender restriction in plain language.

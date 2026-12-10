@@ -101,6 +101,7 @@ _reject client_hostname_bad   REJECT_UNKNOWN_CLIENT_HOSTNAME "sometimes"
 _reject empty_sender_bad      REJECT_EMPTY_SENDER           "YES"
 _reject empty_sender_text_bad REJECT_EMPTY_SENDER_TEXT \
     $'no sender\n/^.*$/ REJECT everything'
+_reject proxy_protocol_bad    PROXY_PROTOCOL                "on"
 
 _accept defaults
 _accept explicit_values \
@@ -134,7 +135,8 @@ _accept explicit_values \
     -e REJECT_UNKNOWN_REVERSE_CLIENT_HOSTNAME=no \
     -e REJECT_UNKNOWN_CLIENT_HOSTNAME=no \
     -e REJECT_EMPTY_SENDER=yes \
-    -e REJECT_EMPTY_SENDER_TEXT='Please name a sender'
+    -e REJECT_EMPTY_SENDER_TEXT='Please name a sender' \
+    -e PROXY_PROTOCOL=yes
 
 echo ""
 echo "==> Config validation results: ${PASS} passed, ${FAIL} failed"
