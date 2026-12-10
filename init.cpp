@@ -34,9 +34,14 @@ noted):
      SMTP_HARD_ERROR_LIMIT default 20, the postfix standard).
   7. POSTFIX_TLS_LOGLEVEL (default 0 — production default; the e2e
      stack sets 2 for diagnosable handshake logs).
-  8. postsuper queue sanity, then exec master in init mode (-i) as
+  8. PROXY_PROTOCOL=yes (default no) adds the listeners 10025, 10587
+     and 10465: copies of smtp, submission and smtps that accept only
+     connections with a PROXY header v1 or v2
+     (smtpd_upstream_proxy_protocol=haproxy). Pinned by
+     tests/proxy-protocol.sh.
+  9. postsuper queue sanity, then exec master in init mode (-i) as
      PID 1. maillog_file=/dev/stdout keeps logs on stdout.
-  9. Every env value is whitelist-validated before it is rendered into
+ 10. Every env value is whitelist-validated before it is rendered into
      the sql map files or fed to postconf — a malformed value (a
      newline above all: config injection) aborts the start with a
      clear `invalid <VAR>` error. Pinned by tests/config-validation.sh.
@@ -286,6 +291,54 @@ configure_tls(const std::string &certdomain) {
   }
 }
 
+// PROXY_PROTOCOL=yes opens one more listener beside each SMTP port, at
+// the port + 10000, for a TCP load balancer such as HAProxy that hands
+// on the client's address in a PROXY header (v1 or v2). smtpd then logs,
+// checks (SPF, blocklists, mynetworks, anvil) and answers the client's
+// address instead of the balancer's. Each new listener is a copy of its
+// master.cf entry, so 10587 and 10465 keep every policy of submission
+// and smtps, plus smtpd_upstream_proxy_protocol=haproxy: a connection
+// without a valid header gets no greeting and is closed. The existing
+// ports stay as they are, without PROXY, for the containers that connect
+// directly. Postfix has no list of trusted balancers, so whoever reaches
+// a PROXY port can claim any address, 127.0.0.1 in mynetworks included,
+// and pass the checks made against it: these ports must stay
+// unpublished, reachable only by the balancer (see README).
+void
+configure_proxy_protocol(bool on) {
+  if (!on) return;
+  struct Listener { const char *service; const char *port; };
+  static constexpr Listener LISTENERS[] = {
+      {"smtp", "10025"}, {"submission", "10587"}, {"smtps", "10465"}};
+  std::string opened;
+  for (const auto &l : LISTENERS) {
+    std::string entry;
+    const std::string source = std::string(l.service) + "/inet";
+    if (run_capture({POSTCONF, "-M", source.c_str()}, entry) != 0 ||
+        entry.empty())
+      throw std::runtime_error("master.cf has no " + source + " entry");
+    while (!entry.empty() && (entry.back() == '\n' || entry.back() == '\r'))
+      entry.pop_back();
+    // `postconf -M` prints the entry on one line, the service name first
+    const auto name_end = entry.find_first_of(" \t");
+    if (name_end == std::string::npos)
+      throw std::runtime_error("unexpected master.cf entry: " + entry);
+    const std::string target = std::string(l.port) + "/inet";
+    const std::string copy =
+        target + "=" + l.port + entry.substr(name_end);
+    std::string out;
+    if (run_capture({POSTCONF, "-M", copy.c_str()}, out) != 0)
+      throw std::runtime_error("postconf -M " + copy + " failed: " + out);
+    const std::string proxy =
+        target + "/smtpd_upstream_proxy_protocol=haproxy";
+    if (run_capture({POSTCONF, "-P", proxy.c_str()}, out) != 0)
+      throw std::runtime_error("postconf -P " + proxy + " failed: " + out);
+    opened += (opened.empty() ? "" : ", ") + std::string(l.port) + " ("
+              + l.service + ")";
+  }
+  std::cerr << "**** PROXY protocol listeners: " << opened << std::endl;
+}
+
 void
 configure_limits() {
   const std::string size = env_or("MESSAGE_SIZE_LIMIT",    "107374182400");
@@ -369,6 +422,9 @@ int main(int argc, char *argv[]) try {
   const std::string require_tls = env_or("SMTPD_TLS_REQUIRED", "no");
   if (require_tls != "yes" && require_tls != "no")
     die_invalid("SMTPD_TLS_REQUIRED", require_tls);
+  const std::string proxy_protocol = env_or("PROXY_PROTOCOL", "no");
+  if (proxy_protocol != "yes" && proxy_protocol != "no")
+    die_invalid("PROXY_PROTOCOL", proxy_protocol);
 
   if (argc > 1 && std::string(argv[1]) == "--healthcheck")
     return tcp_probe("127.0.0.1", 25);
@@ -412,6 +468,7 @@ int main(int argc, char *argv[]) try {
   postconf_set("mydomain",   domain);
 
   configure_limits();
+  configure_proxy_protocol(proxy_protocol == "yes");
 
   // TLS handshake logging: production default 0; diagnostics override
   // for test stacks (never bake a debug loglevel into the image).

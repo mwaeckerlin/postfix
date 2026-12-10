@@ -167,8 +167,14 @@ ENV POSTFIX_ALLOW_CLEARTEXT_AUTH="no"
 # rejected. Deliberately RFC-3207-non-compliant for a public MX; fit
 # for internal / closed / B2B ingresses. Needs a certificate.
 ENV SMTPD_TLS_REQUIRED="no"
+# yes: open 10025, 10587 and 10465 beside 25, 587 and 465, accepting
+# only connections that start with a PROXY header v1 or v2 from a TCP
+# load balancer such as HAProxy (see init.cpp and README).
+ENV PROXY_PROTOCOL="no"
 # 25 = MX (server-to-server), 587 = STARTTLS submission,
-# 465 = implicit-TLS submission (smtps).
+# 465 = implicit-TLS submission (smtps). The PROXY ports stay out of
+# EXPOSE on purpose: whoever reaches one can claim any client address,
+# so `docker run -P` must never publish them.
 EXPOSE 25 587 465
 # Trade-off: the postfix master process must start as root to bind
 # port 25 and manage the queue; every service then drops privileges to

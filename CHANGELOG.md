@@ -1,5 +1,8 @@
 # Changelog
 
+- 2026-12-10 **3.2.2**
+    - `PROXY_PROTOCOL=yes` (default `no`) opens 10025, 10587 and 10465 beside 25, 587 and 465 for a TCP load balancer such as HAProxy: they accept only connections with a PROXY header of version 1 or 2, and postfix checks and logs the client address from the header instead of the address of the swarm ingress. The PROXY ports must stay unpublished, because postfix believes the header of every connection on them.
+
 - 2026-10-23 **3.2.1**
     - The version line 3 is built and published again as `mwaeckerlin/postfix:3`, for amd64 and arm64, on every push to this branch and every week with the run on master, so it gets the security fixes of its base image; the existing tests check the image before it is published
 

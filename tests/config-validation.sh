@@ -84,6 +84,7 @@ _reject hard_error_bad        SMTP_HARD_ERROR_LIMIT "many"
 _reject loglevel_out_of_range POSTFIX_TLS_LOGLEVEL  "9"
 _reject cleartext_auth_bad    POSTFIX_ALLOW_CLEARTEXT_AUTH "maybe"
 _reject tls_required_bad      SMTPD_TLS_REQUIRED    "sometimes"
+_reject proxy_protocol_bad    PROXY_PROTOCOL        "on"
 
 _accept defaults
 _accept explicit_values \
@@ -101,7 +102,8 @@ _accept explicit_values \
     -e SMTP_HARD_ERROR_LIMIT=20 \
     -e POSTFIX_TLS_LOGLEVEL=2 \
     -e POSTFIX_ALLOW_CLEARTEXT_AUTH=no \
-    -e SMTPD_TLS_REQUIRED=yes
+    -e SMTPD_TLS_REQUIRED=yes \
+    -e PROXY_PROTOCOL=yes
 
 echo ""
 echo "==> Config validation results: ${PASS} passed, ${FAIL} failed"

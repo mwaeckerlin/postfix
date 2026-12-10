@@ -45,6 +45,7 @@ the stronger boundary.
 | `SMTP_HARD_ERROR_LIMIT` | `20` (postfix standard) | Hard SMTP protocol errors per session before disconnect. |
 | `POSTFIX_TLS_LOGLEVEL` | `0` | TLS handshake logging (smtpd/smtp/lmtp). `2` = handshake debug — a diagnostics override for test stacks, never a production default. |
 | `POSTFIX_ALLOW_CLEARTEXT_AUTH` | `no` | Only relevant when no TLS certificate is present: `no` disables SASL entirely (no login without TLS), `yes` deliberately offers SASL on the unencrypted channel — only for an isolated network that cannot have certificates. |
+| `PROXY_PROTOCOL` | `no` | `yes` opens the PROXY ports 10025, 10587 and 10465 beside 25, 587 and 465 for a TCP load balancer such as HAProxy. See «PROXY protocol» below. |
 
 TLS enables itself when `/etc/letsencrypt/live/$HOSTROOT/` contains
 `fullchain.pem` + `privkey.pem`; SASL auth is then TLS-only
@@ -76,6 +77,35 @@ at start-up before it is rendered into the postfix sql maps or fed to
 metacharacters, out-of-range number) aborts the start with a clear
 `invalid <VAR>` error. Pinned by `tests/config-validation.sh`
 (`npm test`).
+
+## Ports
+
+| Port | Service | Open |
+|------|---------|------|
+| 25 | MX, server-to-server mail, opportunistic STARTTLS | always |
+| 587 | submission, STARTTLS and SASL required | always |
+| 465 | submission with implicit TLS (smtps), SASL required | always |
+| 10025 | port 25 behind a load balancer, PROXY header required | `PROXY_PROTOCOL=yes` |
+| 10587 | port 587 behind a load balancer, PROXY header required | `PROXY_PROTOCOL=yes` |
+| 10465 | port 465 behind a load balancer, PROXY header required | `PROXY_PROTOCOL=yes` |
+
+## PROXY protocol
+
+The ingress of a docker swarm replaces the client's address with an address of the ingress network ([moby/moby#25526](https://github.com/moby/moby/issues/25526)). Postfix then checks SPF, the blocklists, `mynetworks` and its connection limits against that address instead of the client's. A TCP load balancer such as HAProxy can hand on the real address in a PROXY header ([PROXY protocol](https://www.haproxy.org/download/2.9/doc/proxy-protocol.txt), version 1 or 2).
+
+With `PROXY_PROTOCOL=yes` the image opens one more port beside each SMTP port, at the port number plus 10000. Each is a copy of its service in `master.cf` with `smtpd_upstream_proxy_protocol = haproxy`, so 10587 and 10465 keep every policy of 587 and 465. A connection to one of these ports must start with a PROXY header of version 1 or 2; postfix closes a connection without one before it sends a greeting. Postfix logs, checks and answers the client's address from the header. Ports 25, 587 and 465 stay as they are and accept no PROXY header, because the containers of the stack connect to them directly. The start-up log names the opened ports: `**** PROXY protocol listeners: 10025 (smtp), 10587 (submission), 10465 (smtps)`.
+
+HAProxy forwards to these ports with `send-proxy-v2` (or `send-proxy` for version 1) on its `server` line:
+
+```haproxy
+backend smtp
+    mode tcp
+    server postfix postfix:10025 send-proxy-v2
+```
+
+**Security: the PROXY ports must stay unpublished.** Postfix has no list of trusted load balancers, so it believes the header of every connection on a PROXY port. Whoever reaches such a port can claim any client address: `127.0.0.1` from `mynetworks`, which skips the HELO, sender and recipient checks, or an address that no blocklist lists and that the SPF record of a forged sender domain permits. Publish only 25, 587 and 465, or only the load balancer's ports, and keep 10025, 10587 and 10465 reachable in the overlay network alone, where only the load balancer connects to them. The image leaves them out of `EXPOSE`, so `docker run -P` does not publish them.
+
+Pinned by `tests/proxy-protocol.sh` (`npm test`): a header of version 1 and one of version 2 on 10025, and version 1 on 10587 and 10465, each with a client address that differs from the real source, and the log shows that address in its `connect from` line; a connection without a header gets no greeting on 10025 and 10587; port 25 still greets without a header; with the default `PROXY_PROTOCOL=no` none of the three ports is configured or answers.
 
 ## Volumes
 
