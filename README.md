@@ -1,10 +1,12 @@
-# Postfix Docker Image
+# Postfix
 
-Docker Image for Full Featured Postfix Server
+**Receive domain mail and accept authenticated submission from mail clients.**
 
-Best used as the MTA of https://github.com/mwaeckerlin/mailservice — see that README for the full stack (dovecot, rspamd, clamav, redis, postfixadmin, webmail) and all configuration knobs.
+This image runs the SMTP service in [MailService](https://github.com/mwaeckerlin/mailservice). It reads domains, mailboxes and aliases from the PostfixAdmin database, authenticates clients through Dovecot and sends accepted mailbox deliveries to Dovecot over LMTP. The stack README covers deployment with Rspamd, ClamAV, Redis and webmail.
 
-## Headless image
+## Administration
+
+### Runtime
 
 The image is headless: a small compiled `init` binary configures postfix from the environment and execs the postfix `master` daemon in container mode — no shell, no busybox, no perl, no package manager in the shipped image. `init --healthcheck` TCP-probes the SMTP listener on 127.0.0.1:25 and can be wired as a Docker healthcheck:
 
@@ -13,9 +15,9 @@ healthcheck:
   test: ["CMD", "/usr/bin/init", "--healthcheck"]
 ```
 
-Trade-off: the container starts as root — the postfix master needs it to bind port 25 and manage the mail queue — and every postfix service then drops privileges to the unprivileged `postfix` user per master.cf. All master.cf services run with `chroot=n`: the classic postfix chroot jail needs a populated jail directory maintained by the shell-based `postfix-script`/`post-install` tooling that a headless image cannot ship. The containment lost is small — the container image itself contains no shell, no busybox and no perl to pivot to, which is the stronger boundary.
+The Postfix master starts as root to bind port 25 and manage the mail queue. Its workers use the privileges configured in `master.cf`. The image disables Postfix's service chroots (`chroot=n`), whose maintenance normally uses the shell-based `postfix-script` and `post-install` tools. The runtime omits those tools, shells, BusyBox and Perl; this does not provide the filesystem isolation of a service chroot.
 
-## Environment variables
+### Environment variables
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -44,8 +46,8 @@ Trade-off: the container starts as root — the postfix master needs it to bind
 | `DISABLE_VRFY_COMMAND` | `yes` | Answer `VRFY` with an error: the command tells a stranger which addresses exist. |
 | `REJECT_UNKNOWN_REVERSE_CLIENT_HOSTNAME` | `no` | Refuse a client whose IP address has no reverse record. Off by default: a provider without a `PTR` record still sends legitimate mail, and the big providers accept him too. |
 | `REJECT_UNKNOWN_CLIENT_HOSTNAME` | `no` | The same, and also demanding that the reverse name resolves back to the address. Off by default for the same reason, and it refuses more. |
-| `REJECT_EMPTY_SENDER` | `no` | Refuse an empty envelope sender. Off by default: RFC{NB}5321 gives a bounce an empty sender, so a stack that refuses it never learns that its own mail bounced. |
-| `REJECT_EMPTY_SENDER_TEXT` | `Empty envelope sender not accepted` | The SMTP error text of the check above. |
+| `REJECT_EMPTY_SENDER` | `no` | Refuse an empty envelope sender. Off by default: RFC 5321 uses an empty sender for bounces, so enabling this can refuse delivery-failure notifications. |
+| `REJECT_EMPTY_SENDER_TEXT` | `This server does not accept messages with an empty envelope sender.` | The SMTP error text of the check above. |
 | `POSTFIX_ALLOW_CLEARTEXT_AUTH` | `no` | Only relevant when no TLS certificate is present: `no` disables SASL entirely (no login without TLS), `yes` deliberately offers SASL on the unencrypted channel — only for an isolated network that cannot have certificates. |
 
 TLS enables itself when `/etc/letsencrypt/live/$HOSTROOT/` contains `fullchain.pem` + `privkey.pem`; SASL auth is then TLS-only (`smtpd_tls_auth_only=yes`), so no password ever travels unencrypted.
@@ -62,9 +64,18 @@ A query through a public resolver is answered with an error in any case, so a se
 
 **Input validation:** every environment value is whitelist-validated at start-up before it is rendered into the postfix sql maps or fed to `postconf` — a malformed value (embedded newline, stray shell/config metacharacters, out-of-range number) aborts the start with a clear `invalid <VAR>` error. Pinned by `tests/config-validation.sh` (`npm test`).
 
-## Volumes
+### Persistence
 
-- **`/var/mail/domains`** — the mailboxes (delivered via dovecot LMTP in the mailservice stack).
+- **`/var/mail/domains`** — mailbox path declared by the image. In the MailService stack, Postfix delivers over LMTP and Dovecot's mailbox volume holds the messages.
 - **`/var/spool/postfix`** — the mail queue. **Must be a named volume**: postfix answers `250 Ok` as soon as a mail is safely written (fsync) into the queue — from that moment the server owns delivery and the sender never retries. A deferred mail (receiver greylisting, next hop briefly down) can sit here for hours or days; without the volume, every container recreate or image update silently destroys accepted-but-undelivered mail. Pinned by `tests/compose-contract.sh` in the mailservice stack.
 
-SPF is verified by rspamd's SPF module. The perl-based `postfix-policyd-spf-perl` (and its `CHECK_SPF` knob) was removed with the headless image — it duplicated rspamd's verdict and was auto-disabled whenever `RSPAMD` was set.
+SPF verification belongs to Rspamd in this stack. The legacy `postfix-policyd-spf-perl` service and its `CHECK_SPF` setting are absent from this image.
+
+## Development
+
+```bash
+npm run build
+npm test
+```
+
+The tests check the image, configuration validation and environment overrides. MailService's end-to-end suite tests delivery, authentication, filtering and persistent queues across the complete stack.

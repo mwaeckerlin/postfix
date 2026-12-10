@@ -409,10 +409,10 @@ write_header_checks() {
   const std::string empty    = env_or("REJECT_EMPTY_SUBJECT",    "yes");
   const std::string shouting_text =
       env_or("REJECT_SHOUTING_SUBJECT_TEXT",
-             "Subject does not seem to be reasonable, looks like SPAM");
+             "Your subject has no lowercase letters a-z. Add lowercase text and resend.");
   const std::string empty_text =
       env_or("REJECT_EMPTY_SUBJECT_TEXT",
-             "Empty subject not accepted, please specify a subject");
+             "Your message has an empty subject. Add a subject and resend.");
 
   if (shouting != "yes" && shouting != "no")
     die_invalid("REJECT_SHOUTING_SUBJECT", shouting);
@@ -509,7 +509,7 @@ configure_plausibility() {
   const bool empty_sender  = flag("REJECT_EMPTY_SENDER",               "no");
   const std::string empty_sender_text =
       env_or("REJECT_EMPTY_SENDER_TEXT",
-             "Empty envelope sender not accepted");
+             "This server does not accept messages with an empty envelope sender.");
   check_chars("REJECT_EMPTY_SENDER_TEXT", empty_sender_text,
               " .,;:!?()'\"/-_@");
 

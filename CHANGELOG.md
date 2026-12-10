@@ -1,4 +1,7 @@
-# Changelog
+- 2026-12-10 **3.5.5**
+    - The guide separates submission and mailbox delivery from administration and development, with links to the complete MailService stack.
+    - Default SMTP rejections describe an uppercase-only or empty subject and the optional empty-envelope-sender restriction in plain language.
+    - The tests build and remove the image through one script, and a push cancels the running pipeline of an earlier commit of the same branch.
 
 - 2026-10-30 **3.5.4**
     - Plausibility of the envelope, each check a switch. On by default: `REJECT_UNKNOWN_SENDER_DOMAIN` (a sender domain with neither an A nor an MX record; postfix answers 450 while DNS itself is unreachable, so an outage defers instead of rejecting), `REJECT_MULTI_RECIPIENT_BOUNCE` (a bounce names exactly one recipient), `REJECT_UNLISTED_RECIPIENT`, `SMTPD_DELAY_REJECT` and `DISABLE_VRFY_COMMAND`. Off by default, because they refuse legitimate senders whose provider keeps no reverse record: `REJECT_UNKNOWN_REVERSE_CLIENT_HOSTNAME` and `REJECT_UNKNOWN_CLIENT_HOSTNAME`. Off as well: `REJECT_EMPTY_SENDER` with `REJECT_EMPTY_SENDER_TEXT`, because RFC 5321 gives a bounce an empty envelope sender, so a stack that refuses it never learns that its own mail bounced.
