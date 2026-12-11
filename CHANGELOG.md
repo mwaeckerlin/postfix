@@ -1,5 +1,8 @@
 # Changelog
 
+- 2026-12-10 **2.0.5**
+    - `PROXY_PROTOCOL=yes` (default `no`) opens 10025 beside 25 for a TCP load balancer such as HAProxy: it accepts only connections with a PROXY header of version 1 or 2, and postfix checks and logs the client address from the header instead of the address of the swarm ingress. This version line listens on 25 alone, so 10025 is its only PROXY port. The port must stay unpublished, because postfix believes the header of every connection on it. A value other than `yes` or `no` stops the start with `invalid PROXY_PROTOCOL`.
+
 - 2026-10-30 **2.0.4**
     - A newline in `REJECT_SHOUTING_SUBJECT_TEXT`, `REJECT_EMPTY_SUBJECT_TEXT` or `REJECT_EMPTY_SENDER_TEXT` stops the start with `invalid <VAR>`: each of them is rendered into a line of a map file, where a second line would be a rule of its own.
     - `npm test` builds the image of this line before it measures it: all three lines build into the same tag, so a contract run without its own build measured whichever line was built last.

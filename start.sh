@@ -270,6 +270,36 @@ else
     echo "**** subject header checks: shouting=${REJECT_SHOUTING_SUBJECT}, empty=${REJECT_EMPTY_SUBJECT}"
 fi
 
+# PROXY_PROTOCOL=yes opens 10025 beside 25 for a TCP load balancer such
+# as HAProxy that hands on the client's address in a PROXY header (v1 or
+# v2). smtpd then logs, checks (SPF, blocklists, mynetworks, anvil) and
+# answers the client's address instead of the balancer's. 10025 is a
+# copy of the smtp entry of master.cf plus
+# smtpd_upstream_proxy_protocol=haproxy: a connection without a valid
+# header gets no greeting and is closed. Port 25 stays as it is, without
+# PROXY, for the containers that connect directly. Postfix has no list of
+# trusted balancers, so whoever reaches 10025 can claim any address,
+# 127.0.0.1 in mynetworks included, and pass the checks made against it:
+# the port must stay unpublished, reachable only by the balancer (see
+# README).
+case "${PROXY_PROTOCOL:-no}" in
+    yes)
+        SMTP_ENTRY="$(postconf -M smtp/inet)"
+        if [ -z "${SMTP_ENTRY}" ]; then
+            echo "**** ERROR: master.cf has no smtp/inet entry to copy for PROXY_PROTOCOL" >&2
+            exit 1
+        fi
+        postconf -M "10025/inet=10025${SMTP_ENTRY#smtp}"
+        postconf -P "10025/inet/smtpd_upstream_proxy_protocol=haproxy"
+        echo "**** PROXY protocol listener: 10025 (smtp)"
+        ;;
+    no) ;;
+    *)
+        echo "**** ERROR: invalid PROXY_PROTOCOL \"${PROXY_PROTOCOL}\" — refusing to start" >&2
+        exit 1
+        ;;
+esac
+
 # The queue is a persistent volume, so master.pid survives a container
 # replacement: postfix start-fg then reads a PID from the previous
 # container, believes the mail system is already running and aborts with
