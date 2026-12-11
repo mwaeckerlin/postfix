@@ -88,6 +88,10 @@ ENV REJECT_SHOUTING_SUBJECT="yes"
 ENV REJECT_SHOUTING_SUBJECT_TEXT=""
 ENV REJECT_EMPTY_SUBJECT="yes"
 ENV REJECT_EMPTY_SUBJECT_TEXT=""
+# yes: open 10025 beside 25, accepting only connections that start with
+# a PROXY header v1 or v2 from a TCP load balancer such as HAProxy (see
+# start.sh and README)
+ENV PROXY_PROTOCOL="no"
 USER root
 CMD ["/start.sh"]
 VOLUME /var/mail/domains

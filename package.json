@@ -1,12 +1,13 @@
 {
   "name": "@mwaeckerlin/postfix",
-  "version": "1.11.3",
+  "version": "1.11.4",
   "scripts": {
     "build": "docker compose build",
     "start": "docker compose up --build --force-recreate --remove-orphans",
     "start:daemon": "docker compose up -d --build --force-recreate --remove-orphans",
     "stop": "docker compose down",
     "deploy": "docker compose push",
-    "test": "docker compose build --quiet && bash tests/image-contract.sh mwaeckerlin/postfix"
+    "test": "docker compose build --quiet && bash tests/image-contract.sh mwaeckerlin/postfix && bash tests/proxy-protocol.sh mwaeckerlin/postfix",
+    "test:proxy": "docker compose build --quiet && bash tests/proxy-protocol.sh mwaeckerlin/postfix"
   }
 }
